@@ -1,4 +1,14 @@
-#!/bin/bash
+#!/bin/sh
 
-zstdcat $1 | sudo dd of=/dev/mmcblk0 bs=1M conv=fsync
+if [ -z "$1" ] || [ ! -f "$1" ]; then
+    echo "Use: $0 <immagine.wic.zst>"
+    exit 1
+fi
 
+# Estrae dimensione e unità (es. "3.21 GiB")
+DIMENSIONE=$(zstd -l -v "$1" 2>/dev/null | awk '/Decompressed Size:/ {print $3, $4}')
+echo ""
+echo "Image size: $DIMENSIONE"
+
+# --progress forza la barra di avanzamento anche dentro una pipe
+zstd -d -c --progress "$1" | dd of=/dev/mmcblk0 bs=4M conv=fsync
