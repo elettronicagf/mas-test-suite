@@ -1,14 +1,39 @@
-#!/bin/sh
+#!/bin/bash
+# Flash a .zst compressed wic image on /dev/sdc uSD card
 
-if [ -z "$1" ] || [ ! -f "$1" ]; then
-    echo "Use: $0 <immagine.wic.zst>"
+TARGET="/dev/mmcblk0"
+FILE="$1"
+
+# 1. Verify that an existing file has been passed
+if [ -z "$FILE" ] || [ ! -f "$FILE" ]; then
+    echo "Use: $0 <path_file.wic.zst>"
     exit 1
 fi
 
-# Estrae dimensione e unità (es. "3.21 GiB")
-DIMENSIONE=$(zstd -l -v "$1" 2>/dev/null | awk '/Decompressed Size:/ {print $3, $4}')
-echo ""
-echo "Image size: $DIMENSIONE"
+# 2. Check extension .zst
+if [[ "$FILE" == *.zst ]]; then
+    # Extracts the decompressed size (if saved in the zst file header)
+    DIMENSIONE=$(zstd -l -v "$FILE" 2>/dev/null | awk '/Decompressed Size:/ {print $3, $4}')
+    [ -z "$DIMENSIONE" ] && DIMENSIONE="Unknown (not present in the header)"
 
-# --progress forza la barra di avanzamento anche dentro una pipe
-zstd -d -c --progress "$1" | dd of=/dev/mmcblk0 bs=4M conv=fsync
+    echo "File: $FILE"
+    echo "Uncompressed size: $DIMENSIONE"
+    echo "Destination: $TARGET"
+    echo ""
+
+    # 3. Safety confirmation before using dd
+    read -p "WARNING: All data on $TARGET will be deleted. Continue? [y/N] " conferma
+    if [[ ! "$conferma" =~ ^[yY]$ ]]; then
+        echo "Operation cancelled."
+        exit 0
+    fi
+
+    echo "Writing in progress..."
+    # zstdcat decompresses to stdout, dd writes to the device while showing progress
+    zstdcat "$FILE" | sudo dd of="$TARGET" bs=4M iflag=fullblock oflag=direct status=progress
+    sync
+    echo "Writing complete!"
+else
+    echo "### Error: the file must have an extension .zst ###"
+    exit 1
+fi
