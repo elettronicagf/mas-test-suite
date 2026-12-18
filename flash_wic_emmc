@@ -30,7 +30,7 @@ if [[ "$FILE" == *.zst ]]; then
 
     echo "Writing in progress..."
     # zstdcat decompresses to stdout, dd writes to the device while showing progress
-    zstdcat "$FILE" | sudo dd of="$TARGET" bs=4M iflag=fullblock oflag=direct status=progress
+    zstdcat "$FILE" | sudo dd of="$TARGET" bs=1M iflag=fullblock oflag=direct status=progress
     sync
     echo "Writing complete!"
 else
