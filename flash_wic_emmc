@@ -2,6 +2,7 @@
 # Flash a .zst compressed wic image on /dev/sdc uSD card
 
 TARGET="/dev/mmcblk0"
+TARGETS="/dev/mmcblk0*"
 FILE="$1"
 
 # 1. Verify that an existing file has been passed
@@ -28,10 +29,15 @@ if [[ "$FILE" == *.zst ]]; then
         exit 0
     fi
 
+    # Umount the emmc device
+    sudo umount "$TARGETS" 2>/dev/null
+    udevadm control --stop-exec-queue
+
     echo "Writing in progress..."
     # zstdcat decompresses to stdout, dd writes to the device while showing progress
     zstdcat "$FILE" | sudo dd of="$TARGET" bs=1M iflag=fullblock oflag=direct status=progress
     sync
+
     echo "Writing complete!"
 else
     echo "### Error: the file must have an extension .zst ###"
