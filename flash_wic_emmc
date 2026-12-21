@@ -1,6 +1,9 @@
 #!/bin/bash
 # Flash a .zst compressed wic image on /dev/sdc uSD card
 
+set -o pipefail
+
+
 TARGET="/dev/mmcblk0"
 FILE="$1"
 
@@ -10,7 +13,14 @@ if [ -z "$FILE" ] || [ ! -f "$FILE" ]; then
     exit 1
 fi
 
-# 2. Check extension .zst
+# 2. Safety check: ensure we are not booted from /dev/mmcblk0
+ROOT_DEV=$(findmnt -no SOURCE /)
+if [[ "$ROOT_DEV" == ${TARGET}* ]]; then
+    echo "CRITICAL ERROR: $TARGET is your currently running rootfs! Boot from SD card first."
+    exit 1
+fi
+
+# 3. Check extension .zst
 if [[ "$FILE" == *.zst ]]; then
     # Extracts the decompressed size (if saved in the zst file header)
     DIMENSIONE=$(zstd -l -v "$FILE" 2>/dev/null | awk '/Decompressed Size:/ {print $3, $4}')
@@ -40,13 +50,16 @@ if [[ "$FILE" == *.zst ]]; then
     sudo udevadm control --stop-exec-queue
 
     echo "Writing in progress..."
-    # zstdcat decompresses to stdout, dd writes to the device while showing progress
-    zstdcat "$FILE" | sudo dd of="$TARGET" bs=1M iflag=fullblock oflag=direct status=progress
-    sync
-
-    sudo udevadm control --start-exec-queue
-    sudo partprobe "$TARGET"
-    echo "Done!"
+    if zstdcat "$FILE" | sudo dd of="$TARGET" bs=1M iflag=fullblock oflag=direct status=progress; then
+    	sync
+    	sudo udevadm control --start-exec-queue
+        sudo blockdev --rereadpt "$TARGET" 2>/dev/null || true
+    	echo "SUCCESS: Image flashed cleanly to $TARGET."
+    else
+    	sudo udevadm control --start-exec-queue
+    	echo "ERROR: Flashing failed!"
+    	exit 1
+    fi
 else
     echo "### Error: the file must have an extension .zst ###"
     exit 1
